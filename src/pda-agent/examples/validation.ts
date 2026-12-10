@@ -35,7 +35,7 @@ const data: PdaData = {
 };
 
 console.log("=== COÛT DE LA FORMULE PONTE (production 1 000 kg) ===");
-const cost = calculateFormulaCost(data.formulas![0], data.materials!, 1000);
+const cost = calculateFormulaCost(data.formulas![0]!, data.materials!, 1000);
 const preLoss = cost.ingredients.reduce((s, i) => s + i.unitCost, 0);
 const lossAmount = cost.totalCost - preLoss;
 for (const ing of cost.ingredients) {

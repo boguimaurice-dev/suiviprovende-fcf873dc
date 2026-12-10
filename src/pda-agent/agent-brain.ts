@@ -174,13 +174,14 @@ export class AgentBrain {
 
     // Actions prioritaires : réapprovisionnement, commande, fournisseur.
     const actionIntent = this.actionIntent(clean);
-    if (actionIntent) {
-      const params = this.buildParams(actionIntent[0], {});
-      const result = await this.callTools([{ name: actionIntent[0], args: params }]);
+    const actionTool = actionIntent?.[0];
+    if (actionIntent && actionTool) {
+      const params = this.buildParams(actionTool, {});
+      const result = await this.callTools([{ name: actionTool, args: params }]);
       return {
         answer: this.summarize(clean, actionIntent, result),
-        actions: actionIntent[0] === "draft_order_suggestion" ? "propose" : "read",
-        tools: [{ name: actionIntent[0], args: params }],
+        actions: actionTool === "draft_order_suggestion" ? "propose" : "read",
+        tools: [{ name: actionTool, args: params }],
         confidence: 0.85,
         status: "ok",
       };
@@ -201,6 +202,7 @@ export class AgentBrain {
 
     // Outil principal pour l'intent.
     const primary = matched[0];
+    if (!primary) return this.unknownIntent(clean);
     const params = this.buildParams(primary, args);
 
     const tools: ToolCall[] = [
@@ -247,18 +249,18 @@ export class AgentBrain {
       const days = Number(nLast[1]);
       const end = new Date();
       end.setDate(end.getDate() - days);
-      args.from = this.toISODate(end);
-      args.to = this.toISODate(new Date());
-      args.grouping = "day";
+      args["from"] = this.toISODate(end);
+      args["to"] = this.toISODate(new Date());
+      args["grouping"] = "day";
       return args;
     }
     // Période explicite (ex: « du 2026-11-01 au 2026-11-30 »)
     const from = clean.match(/(\d{4}-\d{2}-\d{2})/);
     const to = clean.match(/(\d{4}-\d{2}-\d{2})/);
     if (from && to) {
-      args.from = from[1];
-      args.to = to[1];
-      args.grouping = "day";
+      args["from"] = from[1];
+      args["to"] = to[1];
+      args["grouping"] = "day";
     }
     return args;
   }
@@ -270,18 +272,18 @@ export class AgentBrain {
   private buildParams(tool: ToolName, args: Record<string, unknown>): Record<string, unknown> {
     switch (tool) {
       case "calculate_formula_costs":
-        return { formulaId: args.formulaId ?? "f1" };
+        return { formulaId: args["formulaId"] ?? "f1" };
       case "calculate_stock_runway":
-        return { windowDays: args.windowDays ?? 14, thresholdDays: args.thresholdDays ?? 7 };
+        return { windowDays: args["windowDays"] ?? 14, thresholdDays: args["thresholdDays"] ?? 7 };
       case "detect_consumption_gaps":
-        return { windowDays: args.windowDays ?? 14, alertPercent: args.alertPercent ?? 5 };
+        return { windowDays: args["windowDays"] ?? 14, alertPercent: args["alertPercent"] ?? 5 };
       case "draft_order_suggestion":
-        return { windowDays: args.windowDays ?? 14, thresholdDays: args.thresholdDays ?? 7 };
+        return { windowDays: args["windowDays"] ?? 14, thresholdDays: args["thresholdDays"] ?? 7 };
       case "generate_recharts_payload":
         return {
-          from: args.from ?? null,
-          to: args.to ?? null,
-          grouping: args.grouping ?? "month",
+          from: args["from"] ?? null,
+          to: args["to"] ?? null,
+          grouping: args["grouping"] ?? "month",
         };
       default:
         return {};
@@ -302,9 +304,9 @@ export class AgentBrain {
 
     switch (name) {
       case "calculate_formula_costs": {
-        const f = formula(args.formulaId as string ?? "f1");
-        if (!f) return { formulaId: args.formulaId, formulaName: String(args.formulaId), error: "formule introuvable" };
-        const res = calculateFormulaCost(f, this.data.materials ?? [], args.batchQtyKg as number ?? 1000);
+        const f = formula(String(args["formulaId"] ?? "f1"));
+        if (!f) return { formulaId: args["formulaId"], formulaName: String(args["formulaId"]), error: "formule introuvable" };
+        const res = calculateFormulaCost(f, this.data.materials ?? [], Number(args["batchQtyKg"] ?? 1000));
         return {
           formulaId: f.id,
           formulaName: f.name,
@@ -361,7 +363,12 @@ export class AgentBrain {
         };
       }
       case "generate_recharts_payload": {
-        const chart = buildChartPayload(this.data, args.from as string ?? "2026-11-01", args.to as string ?? "2026-11-30", args.grouping as string ?? "month");
+        const chart = buildChartPayload(
+          this.data,
+          String(args["from"] ?? "2026-11-01"),
+          String(args["to"] ?? "2026-11-30"),
+          String(args["grouping"] ?? "month"),
+        );
         const materials = chart.materials;
         return {
           series: chart.series.map((s) => ({ date: s.date, ...Object.fromEntries(materials.map((m) => [m.key, s[m.id] ?? 0])) })),
@@ -384,19 +391,19 @@ export class AgentBrain {
     const first = results[0];
     if (matched.includes("calculate_stock_runway") && first && typeof first === "object") {
       const r = first as { materials?: { name: string; autonomyDays: number; status: string }[] };
-      const alert = r.materials?.filter((m) => m.status === "critical").map((m) => `${m.name}`);
+      const alert = r.materials?.filter((m) => m.status === "critical").map((m) => `${m.name}`) ?? [];
       if (alert.length) return `⚠️ ${alert.join(", ")} ont une autonomie critique. Il faut agir vite.`;
       return "Stocks dans les normes : toutes les matières ont plus de 7 jours d'autonomie.";
     }
     if (matched.includes("detect_consumption_gaps") && first && typeof first === "object") {
       const e = first as { entries?: { name: string; signal: string; gap: number }[] };
-      const alerts = e.entries?.filter((g) => g.signal === "alert").map((g) => `${g.name} (${g.gap} kg)`);
+      const alerts = e.entries?.filter((g) => g.signal === "alert").map((g) => `${g.name} (${g.gap} kg)`) ?? [];
       if (alerts.length) return `🚨 ${alerts.join(", ")} sont en déficit.`;
       return "Aucun déficit : le stock réel est suffisant pour la période.";
     }
     if (matched.includes("draft_order_suggestion") && first && typeof first === "object") {
       const o = first as { suggestions?: { name: string; qtyToOrder: number }[] };
-      const need = o.suggestions?.filter((s) => s.qtyToOrder > 0).map((s) => `${s.name} : ${s.qtyToOrder} kg`);
+      const need = o.suggestions?.filter((s) => s.qtyToOrder > 0).map((s) => `${s.name} : ${s.qtyToOrder} kg`) ?? [];
       if (need.length) return `💡 Commande à valider : ${need.join(" ; ")}.`;
       return "Aucune commande à proposer : tout est en sécurité.";
     }

@@ -8,11 +8,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  PdaData,
-  computeRunway,
-  resolveMaterials,
-} from "../logic/pda-core";
+import { computeRunway, toPdaData } from "../logic/pda-core";
 
 export const calculateStockRunway = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -25,31 +21,26 @@ export const calculateStockRunway = createServerFn({ method: "POST" })
     }
     return input;
   })
-  .handler(async ({ data, context }) => {
-    const { supabase } = context;
+  .handler(async ({ data: args, context }) => {
+    const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("app_data")
       .select("data")
-      .eq("user_id", context.userId)
+      .eq("user_id", userId)
       .maybeSingle();
 
-    const raw = row?.data ?? null;
-    const payload =
-      typeof raw === "string" ? (JSON.parse(raw) as PdaData) : (raw as PdaData);
-    const dataPda = payload ?? {};
-
-    const entries = computeRunway(dataPda, data);
-    const materials = resolveMaterials(dataPda);
+    const pda = toPdaData(row?.data ?? null);
+    const entries = computeRunway(pda, args);
 
     return {
       materials: entries.map((e) => ({
         ...e,
-        name: e.name,
-        stock: materials.find((m) => m.id === e.materialId)?.stock ?? 0,
+        // Infinity ne survit pas à la sérialisation JSON : on l'expose en null.
+        autonomyDays: Number.isFinite(e.autonomyDays) ? e.autonomyDays : null,
       })),
       summary: {
-        windowDays: data.windowDays ?? 14,
-        thresholdDays: data.thresholdDays ?? 7,
+        windowDays: args.windowDays ?? 14,
+        thresholdDays: args.thresholdDays ?? 7,
       },
     };
   });

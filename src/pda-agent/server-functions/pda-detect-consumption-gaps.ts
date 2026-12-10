@@ -11,7 +11,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { PdaData, detectGaps, resolveMaterials } from "../logic/pda-core";
+import { detectGaps, toPdaData } from "../logic/pda-core";
 
 export const detectConsumptionGaps = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -19,36 +19,28 @@ export const detectConsumptionGaps = createServerFn({ method: "POST" })
     if (input?.alertPercent !== undefined && (input.alertPercent < 0 || input.alertPercent > 100)) {
       throw new Error("alertPercent doit être entre 0 et 100");
     }
+    if (input?.windowDays !== undefined && input.windowDays < 1) {
+      throw new Error("windowDays doit être >= 1");
+    }
     return input;
   })
-  .handler(async ({ data, context }) => {
-    const { supabase } = context;
+  .handler(async ({ data: args, context }) => {
+    const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("app_data")
       .select("data")
-      .eq("user_id", context.userId)
+      .eq("user_id", userId)
       .maybeSingle();
 
-    const raw = row?.data ?? null;
-    const payload =
-      typeof raw === "string" ? (JSON.parse(raw) as PdaData) : (raw as PdaData);
-    const dataPda = payload ?? {};
-
-    const entries = detectGaps(dataPda, data);
-
-    const materials = resolveMaterials(dataPda);
-    const alerts = entries.filter((e) => e.signal === "alert");
+    const pda = toPdaData(row?.data ?? null);
+    const entries = detectGaps(pda, args);
 
     return {
-      entries: entries.map((e) => ({
-        ...e,
-        name: e.name,
-        actualStock: materials.find((m) => m.id === e.materialId)?.stock ?? 0,
-      })),
-      alerts,
+      entries,
+      alerts: entries.filter((e) => e.signal === "alert"),
       summary: {
-        windowDays: data.windowDays ?? 14,
-        alertPercent: data.alertPercent ?? 5,
+        windowDays: args.windowDays ?? 14,
+        alertPercent: args.alertPercent ?? 5,
       },
     };
   });

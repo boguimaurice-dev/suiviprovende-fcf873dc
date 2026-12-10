@@ -8,12 +8,7 @@
 
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import {
-  PdaData,
-  calculateFormulaCost,
-  resolveFormulas,
-  resolveMaterials,
-} from "../logic/pda-core";
+import { calculateFormulaCost, resolveFormulas, resolveMaterials, toPdaData } from "../logic/pda-core";
 
 export const calculateFormulaCosts = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -24,27 +19,17 @@ export const calculateFormulaCosts = createServerFn({ method: "POST" })
     }
     return input;
   })
-  .handler(async ({ data, context }) => {
-    const { supabase } = context;
+  .handler(async ({ data: args, context }) => {
+    const { supabase, userId } = context;
     const { data: row } = await supabase
       .from("app_data")
       .select("data")
-      .eq("user_id", context.userId)
+      .eq("user_id", userId)
       .maybeSingle();
 
-    const raw = row?.data ?? null;
-    const payload =
-      typeof raw === "string" ? (JSON.parse(raw) as PdaData) : (raw as PdaData);
-    const data = payload ?? {};
+    const pda = toPdaData(row?.data ?? null);
+    const formula = resolveFormulas(pda).find((f) => f.id === args.formulaId);
+    if (!formula) throw new Error(`Formulation inconnue : ${args.formulaId}`);
 
-    const formula = resolveFormulas(data).find((f) => f.id === data.formulaId);
-    if (!formula) throw new Error(`Formulation inconnue : ${data.formulaId}`);
-
-    const result = calculateFormulaCost(
-      formula,
-      resolveMaterials(data),
-      data.batchQtyKg ?? 1000,
-    );
-
-    return result;
+    return calculateFormulaCost(formula, resolveMaterials(pda), args.batchQtyKg ?? 1000);
   });

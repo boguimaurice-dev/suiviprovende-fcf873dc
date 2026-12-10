@@ -11,6 +11,7 @@ import { checkIsAdmin } from "@/lib/admin.functions";
 import { createOrderLink, listOrderResponses } from "@/lib/orders.functions";
 import { computeAccess } from "@/lib/subscription";
 import { AccessBanner, BlockedScreen, SurveyDialog } from "@/components/SubscriptionUI";
+import { PdaPanel } from "@/components/PdaPanel";
 
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -66,6 +67,8 @@ function AppPage() {
   const frameReadyRef = useRef(false);
   const [profileName, setProfileName] = useState<string>("");
   const [status, setStatus] = useState<"loading" | "ready">("loading");
+  const [pdaOpen, setPdaOpen] = useState(false);
+  const dbRef = useRef<AppData | null>(null);
   const scan = useServerFn(scanDocument);
   const chat = useServerFn(chatWithApp);
   const tts = useServerFn(speakText);
@@ -121,6 +124,7 @@ function AppPage() {
 
   const sendToFrame = useCallback(
     (data: AppData | null) => {
+      dbRef.current = data;
       postToFrame({ type: "provende:init", data });
       setStatus("ready");
       frameReadyRef.current = true;
@@ -189,6 +193,7 @@ function AppPage() {
           return;
         }
         hadDataRef.current = !isEmptyPayload(msg.data);
+        dbRef.current = msg.data;
       }
       if (msg?.type === "provende:scan" && msg.file) {
         try {
@@ -220,6 +225,7 @@ function AppPage() {
               today: new Date().toISOString().slice(0, 10),
               history: msg.history ?? [],
               snapshot: (msg.snapshot ?? "").slice(0, 30000),
+              structured: dbRef.current ?? undefined,
             },
           });
           postToFrame({
@@ -300,6 +306,12 @@ function AppPage() {
             </Link>
           )}
           <button
+            onClick={() => setPdaOpen(true)}
+            className="rounded-lg border border-border px-3 py-1.5 font-semibold text-foreground transition-colors hover:bg-secondary"
+          >
+            Analyste
+          </button>
+          <button
             onClick={() => setSurveyOpen(true)}
             className="rounded-lg border border-border px-3 py-1.5 font-semibold text-foreground transition-colors hover:bg-secondary"
           >
@@ -331,6 +343,14 @@ function AppPage() {
         </>
       )}
       {surveyOpen && <SurveyDialog userId={user.id} onClose={() => setSurveyOpen(false)} />}
+      {pdaOpen && (
+        <PdaPanel
+          formulas={(
+            (dbRef.current?.["formulas"] as { id: string; name?: string }[] | undefined) ?? []
+          ).map((f) => ({ id: String(f.id), name: String(f.name ?? f.id) }))}
+          onClose={() => setPdaOpen(false)}
+        />
+      )}
     </div>
   );
 }

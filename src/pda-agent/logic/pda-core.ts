@@ -23,7 +23,14 @@ export type Formula = {
   id: string;
   name: string;
   mix?: Record<string, number>; // materialId -> kg matière par 1000 kg (1 t) de produit fini
+  lossRate?: number; // taux de perte propre à la formule (prioritaire sur le défaut)
 };
+
+// Jour de production : formules produites (formulaId -> tonnes) + kg de FACI.
+export type DayProduction = Record<
+  string,
+  { formulas?: Record<string, number>; faciKg?: number; note?: string }
+>;
 
 export type OrderSuggestion = {
   materialId: string;
@@ -40,7 +47,7 @@ export type OrderSuggestion = {
 
 export type ChartSeries = {
   date: string;
-  [materialId: string]: number;
+  [materialId: string]: string | number;
 };
 
 export type ChartPayload = {
@@ -55,10 +62,10 @@ export type PdaData = {
   formulas?: Formula[];
   finished?: Array<{ id: string; name: string }>;
   suppliers?: Array<{ id: string; name: string }>;
-  days?: Record<
-    string,
-    { formulas?: Record<string, number>; faciKg?: number; note?: string }
-  >;
+  days?: DayProduction;
+  thresholdDays?: number; // seuil d'alerte par défaut (jours)
+  lossRate?: number; // taux de perte par défaut
+  thresholds?: { lossRate?: number; thresholdDays?: number };
   receipts?: Array<{
     date: string;
     materialId: string;
@@ -81,6 +88,21 @@ export type PdaData = {
 };
 
 export const DEFAULT_LOSS_RATE = 0.02;
+
+// Les données d'un compte sont stockées en JSON (colonne `app_data.data`).
+// Une valeur texte (legacy) est tolérée : on la parse, sinon on renvoie {}.
+export function toPdaData(raw: unknown): PdaData {
+  if (!raw) return {};
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? (parsed as PdaData) : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === "object" ? (raw as PdaData) : {};
+}
 
 export interface CostDetail {
   materialId: string;
@@ -129,8 +151,9 @@ export function resolveMaterials(data: PdaData): Material[] {
     name: String(m.name ?? m.id ?? "inconnu"),
     unitPrice: Number(m.unitPrice ?? 0),
     stock: Number(m.stock ?? 0),
-    thresholdDays: Number(m.thresholdDays ?? data.thresholdDays ?? 7),
-    lossRate: Number(m.lossRate ?? data.lossRate ?? DEFAULT_LOSS_RATE),
+    thresholdDays: Number(m.thresholdDays ?? data.thresholds?.thresholdDays ?? data.thresholdDays ?? 7),
+    lossRate: Number(m.lossRate ?? data.thresholds?.lossRate ?? data.lossRate ?? DEFAULT_LOSS_RATE),
+    ...(m.supplierId ? { supplierId: String(m.supplierId) } : {}),
   }));
 }
 
@@ -207,7 +230,9 @@ export function calculateFormulaCost(
     costPerSac50: totalWithLoss / (batchQtyKg / 50),
     costPerTonne: totalWithLoss / (batchQtyKg / 1000),
     missingPrices,
-    note: missingPrices.length ? `Coût partiel — ingrédients sans prix : ${missingPrices.join(", ")}` : undefined,
+    ...(missingPrices.length
+      ? { note: `Coût partiel — ingrédients sans prix : ${missingPrices.join(", ")}` }
+      : {}),
   };
 }
 
@@ -245,7 +270,8 @@ export function computeRunway(data: PdaData, opts?: { windowDays?: number; thres
 
   return materials.map((m) => {
     const daily = perDay[m.id] ?? 0;
-    const autonomy = daily > 0 ? m.stock / daily : Infinity;
+    const stock = m.stock ?? 0;
+    const autonomy = daily > 0 ? stock / daily : Infinity;
     let status: RunwayEntry["status"] = "secure";
     if (typeof autonomy === "number" && autonomy <= threshold / 2) status = "critical";
     else if (typeof autonomy === "number" && autonomy <= threshold) status = "warning";
@@ -253,7 +279,7 @@ export function computeRunway(data: PdaData, opts?: { windowDays?: number; thres
     return {
       materialId: m.id,
       name: m.name,
-      stock: m.stock,
+      stock,
       consumptionPerDay: Math.round(daily * 100) / 100,
       autonomyDays: autonomy,
       thresholdDays: threshold,
@@ -319,11 +345,12 @@ export function proposeOrderSuggestion(
 
   const runway = computeRunway(data, { windowDays: window, thresholdDays: threshold });
 
-  const suppliersById = new Map();
+  const suppliersById = new Map<string, { id: string; name: string }>();
   for (const s of (data.suppliers ?? [])) {
     if (s && s.id) suppliersById.set(String(s.id), s);
   }
-  const firstSupplier = suppliersById.size > 0 ? suppliersById.values().next().value : null;
+  const firstSupplier: { id: string; name: string } | null =
+    suppliersById.size > 0 ? ([...suppliersById.values()][0] ?? null) : null;
 
   const suggestions: OrderSuggestion[] = [];
   for (const entry of runway) {
@@ -331,7 +358,7 @@ export function proposeOrderSuggestion(
     if (entry.autonomyDays >= minAutonomy) continue;
 
     const material = materials.find((x) => x.id === entry.materialId);
-    const supplier = material.supplierId
+    const supplier = material?.supplierId
       ? suppliersById.get(String(material.supplierId)) ?? null
       : firstSupplier;
 
@@ -349,7 +376,7 @@ export function proposeOrderSuggestion(
       supplierId: supplier?.id ?? null,
       supplierName: supplier?.name ?? null,
       qtyToOrder,
-      unitPrice: material.unitPrice ?? null,
+      unitPrice: material?.unitPrice ?? null,
     });
   }
 

@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { pdaDigest } from "@/pda-agent/logic/pda-digest";
 
 const messageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -12,6 +13,9 @@ const inputSchema = z.object({
   today: z.string(),
   history: z.array(messageSchema).max(12).default([]),
   snapshot: z.string().max(30000),
+  // Données brutes du compte (facultatif) : servent au moteur PDA pour
+  // fournir des chiffres exacts au modèle (autonomie, écarts, commande).
+  structured: z.unknown().optional(),
 });
 
 export type ChatRow = {
@@ -93,6 +97,11 @@ export const chatWithApp = createServerFn({ method: "POST" })
     const apiKey = process.env["LOVABLE_API_KEY"];
     if (!apiKey) throw new Error("Le dialogue est indisponible (clé IA manquante).");
 
+    // Moteur PDA : chiffres déterministes (autonomie, écarts, commande, coûts)
+    // calculés à partir des données brutes du compte, pour que le modèle cite
+    // des valeurs exactes au lieu de les estimer.
+    const digest = pdaDigest(data.structured);
+
     const system = `Tu es l'assistant de Provende, une application de gestion d'usine d'aliments pour volaille en Côte d'Ivoire. Tu parles français, simplement et brièvement.
 
 Date du jour : ${data.today}
@@ -117,6 +126,10 @@ Réponds TOUJOURS en JSON strict, sans texte autour :
 {"answer":"ta réponse en français","rows":[{"type":"entree","date":"YYYY-MM-DD","targetId":"mp1","label":"Maïs","qty":2000,"unit":"kg","unitPrice":null,"note":""}],"order":null}
 Exemple de commande : {"answer":"Commande de 100 kg de T. de soja pour Fournisseur X.","rows":[],"order":{"supplierId":"s1","supplierName":"Fournisseur X","lines":[{"materialId":"mp3","label":"T. de soja","qty":100}]}}
 Si aucune écriture n'est demandée, rows vaut []. Si aucune commande n'est demandée, order vaut null.
+
+${digest ? `Les « CALCULS CERTIFIÉS » ci-dessous viennent du moteur PDA de l'application : ils font foi. Utilise-les tels quels (stock, autonomie, écarts, quantités à commander, coûts) et ne les recalcule pas toi-même.
+
+${digest}` : ""}
 
 ÉTAT DES DONNÉES :
 ${data.snapshot}`;
