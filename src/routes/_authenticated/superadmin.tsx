@@ -8,8 +8,32 @@ import {
   setAdminRole,
   type AccountRow,
 } from "@/lib/admin.functions";
-import { adminListSubscriptions, adminRecordPayment } from "@/lib/subscriptions.functions";
+import {
+  adminListSubscriptions,
+  adminRecordPayment,
+  approveAdminRequest,
+  listAuditLog,
+  rejectAdminRequest,
+} from "@/lib/subscriptions.functions";
 import { computeAccess } from "@/lib/subscription";
+
+type AdminRequestRow = {
+  id: string;
+  action: string;
+  payload: { userId?: string; months?: number; promo?: boolean };
+  requester_email: string | null;
+  state: string;
+  cree_le: string;
+};
+
+type AuditEntry = {
+  id: number;
+  acteur_email: string | null;
+  action: string;
+  cible: string | null;
+  ip: string | null;
+  cree_le: string;
+};
 
 export const Route = createFileRoute("/_authenticated/superadmin")({
   staticData: { sitemap: false },
@@ -60,11 +84,27 @@ function SuperadminPage() {
   });
   const fetchSubs = useServerFn(adminListSubscriptions);
   const recordPayment = useServerFn(adminRecordPayment);
+  const approveRequest = useServerFn(approveAdminRequest);
+  const rejectRequest = useServerFn(rejectAdminRequest);
+  const fetchAudit = useServerFn(listAuditLog);
   const { data: subData, refetch: refetchSubs } = useQuery({
     queryKey: ["superadmin", "subs"],
     queryFn: () => fetchSubs(),
   });
+  const { data: auditData, refetch: refetchAudit } = useQuery({
+    queryKey: ["superadmin", "audit"],
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await fetchAudit();
+      } catch {
+        return { entries: [] as AuditEntry[] };
+      }
+    },
+  });
   const subs = subData?.subs ?? [];
+  const pending = (subData?.requests ?? []) as AdminRequestRow[];
+  const audit = (auditData?.entries ?? []) as AuditEntry[];
 
   async function onPay(account: AccountRow, months: number, promo: boolean) {
     const msg =
@@ -73,11 +113,41 @@ function SuperadminPage() {
         : `Valider le paiement de ${account.email} pour ${months} mois${promo ? " (offre promo)" : ""} ?`;
     if (!window.confirm(msg)) return;
     try {
-      await recordPayment({ data: { userId: account.id, months, promo } });
-      toast.success("Abonnement mis à jour");
+      const res = await recordPayment({ data: { userId: account.id, months, promo } });
+      if ((res as { pending?: boolean })?.pending) {
+        toast.success("Demande enregistrée : un autre administrateur doit la valider.");
+      } else {
+        toast.success("Abonnement mis à jour");
+      }
       await refetchSubs();
+      await refetchAudit();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Modification impossible");
+    }
+  }
+
+  async function onApprove(req: AdminRequestRow) {
+    const label = `${req.payload.months ?? 0} mois${req.payload.promo ? " + place promo" : ""}`;
+    if (!window.confirm(`Valider cette demande (${label}) ? Elle sera appliquée immédiatement.`)) return;
+    try {
+      await approveRequest({ data: { requestId: req.id } });
+      toast.success("Demande validée et appliquée");
+      await refetchSubs();
+      await refetchAudit();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Validation impossible");
+    }
+  }
+
+  async function onReject(req: AdminRequestRow) {
+    const motif = window.prompt("Motif du refus (facultatif)") ?? "";
+    try {
+      await rejectRequest({ data: { requestId: req.id, motif } });
+      toast.success("Demande refusée");
+      await refetchSubs();
+      await refetchAudit();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Refus impossible");
     }
   }
 
@@ -209,7 +279,7 @@ function SuperadminPage() {
                           Vider les données
                         </button>
                       </div>
-                      <SubCell account={a} sub={subs.find((s) => s.user_id === a.id)} onPay={onPay} />
+                      <SubCell account={a} sub={subs.find((s: { user_id: string }) => s.user_id === a.id)} onPay={onPay} />
                     </td>
                   </tr>
                 ))}
@@ -221,12 +291,95 @@ function SuperadminPage() {
           Offre Pionniers (5 000 F CFA / mois pendant 3 mois) : <strong>{subData?.promoRemaining ?? "…"}</strong> place(s) restante(s) sur 10.
         </p>
 
+        <h2 className="mt-10 font-display text-xl text-foreground">Demandes à valider</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Un crédit supérieur à 3 mois ou une place promo doit être validé par un autre administrateur.
+        </p>
+        <div className="mt-3 space-y-2">
+          {pending.length === 0 && (
+            <p className="text-sm text-muted-foreground">Aucune demande en attente.</p>
+          )}
+          {pending.map((r: AdminRequestRow) => (
+            <div
+              key={r.id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm"
+            >
+              <div>
+                <p className="font-semibold text-foreground">
+                  {r.payload.months ?? 0} mois{r.payload.promo ? " + place promo" : ""} — demandé par{" "}
+                  {r.requester_email ?? "un administrateur"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {fmt(r.cree_le)} · compte {r.payload.userId ?? "?"}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => onApprove(r)}
+                  className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                >
+                  Valider
+                </button>
+                <button
+                  onClick={() => onReject(r)}
+                  className="rounded-lg border border-destructive px-3 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10"
+                >
+                  Refuser
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <h2 className="mt-10 font-display text-xl text-foreground">Journal d'audit</h2>
+        <div className="mt-3 overflow-x-auto rounded-xl border border-border">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-secondary text-muted-foreground">
+              <tr>
+                <th className="p-2">Quand</th>
+                <th className="p-2">Qui</th>
+                <th className="p-2">Action</th>
+                <th className="p-2">Cible</th>
+                <th className="p-2">IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audit.length === 0 && (
+                <tr>
+                  <td className="p-3 text-muted-foreground" colSpan={5}>
+                    Aucune entrée pour le moment.
+                  </td>
+                </tr>
+              )}
+              {audit.map((e: AuditEntry) => (
+                <tr key={e.id} className="border-t border-border">
+                  <td className="whitespace-nowrap p-2">{fmt(e.cree_le)}</td>
+                  <td className="p-2">{e.acteur_email ?? "système"}</td>
+                  <td className="p-2 font-semibold text-foreground">{e.action}</td>
+                  <td className="p-2 font-mono text-[10px]">{e.cible ?? "—"}</td>
+                  <td className="p-2 text-muted-foreground">{e.ip ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
         <h2 className="mt-10 font-display text-xl text-foreground">Avis des utilisateurs</h2>
         <div className="mt-3 space-y-3">
           {(subData?.surveys ?? []).length === 0 && (
             <p className="text-sm text-muted-foreground">Aucun avis pour le moment.</p>
           )}
-          {(subData?.surveys ?? []).map((s) => (
+          {(subData?.surveys ?? []).map(
+            (s: {
+              id: string;
+              user_id: string;
+              rating: number;
+              price_opinion: string | null;
+              created_at: string;
+              liked: string | null;
+              issues: string | null;
+              suggestions: string | null;
+            }) => (
             <div key={s.id} className="rounded-xl border border-border bg-card p-4 text-sm">
               <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                 <span>{accounts.find((a) => a.id === s.user_id)?.email ?? "Compte"}</span>

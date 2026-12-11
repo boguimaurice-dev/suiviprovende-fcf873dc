@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { writeAudit } from "./audit.server";
+import { enforceRateLimit } from "./rate-limit.server";
 
 // Reads the caller's own role row (RLS: "Users can read own roles").
 async function isAdminUser(context: {
@@ -103,6 +105,7 @@ export const setAdminRole = createServerFn({ method: "POST" })
       throw new Error("Vous ne pouvez pas retirer votre propre accès administrateur");
     }
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await enforceRateLimit(supabaseAdmin, `admin:role:${context.userId}`, 10, 60);
     if (data.makeAdmin) {
       const { error } = await supabaseAdmin
         .from("user_roles")
@@ -128,7 +131,29 @@ export const resetAccountData = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context as never);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    await enforceRateLimit(supabaseAdmin, `admin:reset:${context.userId}`, 3, 60);
+
+    // Trace de ce qui disparaît : sans cela, une suppression est invisible.
+    const { data: row } = await supabaseAdmin
+      .from("app_data")
+      .select("data")
+      .eq("user_id", data.userId)
+      .maybeSingle();
+    const previous = (row?.data ?? {}) as { materials?: unknown[]; formulas?: unknown[]; days?: object };
+
     const { error } = await supabaseAdmin.from("app_data").delete().eq("user_id", data.userId);
     if (error) throw new Error("Réinitialisation impossible");
+
+    await writeAudit(supabaseAdmin, {
+      acteurId: context.userId,
+      action: "account.data.reset",
+      cible: data.userId,
+      avant: {
+        materials: Array.isArray(previous.materials) ? previous.materials.length : 0,
+        formulas: Array.isArray(previous.formulas) ? previous.formulas.length : 0,
+        jours: previous.days ? Object.keys(previous.days).length : 0,
+      },
+      apres: null,
+    });
     return { ok: true };
   });
