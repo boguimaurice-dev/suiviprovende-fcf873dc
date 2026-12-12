@@ -12,6 +12,8 @@ import { createOrderLink, listOrderResponses } from "@/lib/orders.functions";
 import { computeAccess } from "@/lib/subscription";
 import { AccessBanner, BlockedScreen, SurveyDialog } from "@/components/SubscriptionUI";
 import { PdaPanel } from "@/components/PdaPanel";
+import { useWebMCP } from "use-webmcp-tool";
+import { runWebMCPTool } from "@/lib/webmcp-telemetry";
 
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -68,6 +70,13 @@ function AppPage() {
   const [profileName, setProfileName] = useState<string>("");
   const [status, setStatus] = useState<"loading" | "ready">("loading");
   const [pdaOpen, setPdaOpen] = useState(false);
+  const openAnalyst = () => setPdaOpen(true);
+  useWebMCP({
+    name: 'open_analyst',
+    description: 'Ouvrir le panneau Analyste du compte connecté, comme le bouton Analyste.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    execute: () => runWebMCPTool('open_analyst', () => { openAnalyst(); return 'Panneau Analyste ouvert.'; }),
+  });
   const dbRef = useRef<AppData | null>(null);
   const scan = useServerFn(scanDocument);
   const chat = useServerFn(chatWithApp);
@@ -306,7 +315,7 @@ function AppPage() {
             </Link>
           )}
           <button
-            onClick={() => setPdaOpen(true)}
+            onClick={openAnalyst}
             className="rounded-lg border border-border px-3 py-1.5 font-semibold text-foreground transition-colors hover:bg-secondary"
           >
             Analyste

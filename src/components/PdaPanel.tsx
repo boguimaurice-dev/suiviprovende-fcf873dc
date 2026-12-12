@@ -6,6 +6,8 @@ import { detectConsumptionGaps } from "@/pda-agent/server-functions/pda-detect-c
 import { draftOrderSuggestion } from "@/pda-agent/server-functions/pda-draft-order-suggestion";
 import { generateRechartsPayload } from "@/pda-agent/server-functions/pda-generate-recharts-payload";
 import { logAgentAction } from "@/pda-agent/server-functions/pda-agent-logs";
+import { useWebMCP } from "use-webmcp-tool";
+import { runWebMCPTool } from "@/lib/webmcp-telemetry";
 
 type PdaFormula = { id: string; name: string };
 
@@ -143,6 +145,19 @@ export function PdaPanel({
   }, []);
 
   const alerts = gaps.filter((g) => g.signal !== "ok");
+  useWebMCP({
+    name: 'read_analyst',
+    description: 'Lire les chiffres actuellement affichés dans le panneau Analyste ouvert.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: () => runWebMCPTool('read_analyst', () => {
+      if (loading) return 'Calculs en cours…';
+      if (error) throw new Error('Calculs indisponibles.');
+      return [`Autonomie : ${runway.map(m => `${m.materialId}: ${m.name}, ${nf(m.stock)} kg, ${nf(m.autonomyDays)} j`).join('; ') || 'Aucune matière.'}`,
+        `Consommation sur 30 jours : ${nf(chart?.kg ?? 0)} kg, ${nf(chart?.value ?? 0)} F CFA.`,
+        `Coûts : ${costs.map(c => `${c.formulaName}: ${nf(c.costPerSac50)} F/sac`).join('; ') || 'Aucune formule affichée.'}`].join('\n');
+    }),
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-3 sm:p-6">

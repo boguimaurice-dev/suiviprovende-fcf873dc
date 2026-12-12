@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
+import { oauthReturnPath } from "@/lib/oauth-return-path";
 
 export const Route = createFileRoute("/auth")({
+  validateSearch: (search: Record<string, unknown>): { next?: string } => typeof search['next'] === 'string' ? { next: oauthReturnPath(search['next']) } : {},
   staticData: { sitemap: false },
   head: () => ({
     meta: [
@@ -28,6 +30,8 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
+  const next = Route.useSearch().next ?? '/app';
+  const returnToApp = () => navigate({ href: next, replace: true });
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -39,9 +43,9 @@ function AuthPage() {
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) navigate({ to: "/app", replace: true });
+      if (data.session) navigate({ href: next, replace: true });
     });
-  }, [navigate]);
+  }, [navigate, next]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,7 +56,7 @@ function AuthPage() {
           email,
           password,
           options: {
-            emailRedirectTo: window.location.origin,
+            emailRedirectTo: new URL(next, window.location.origin).href,
             data: { full_name: fullName, company_name: companyName },
           },
         });
@@ -61,11 +65,11 @@ function AuthPage() {
           setSent(true);
           return;
         }
-        navigate({ to: "/app", replace: true });
+        returnToApp();
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        navigate({ to: "/app", replace: true });
+        returnToApp();
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Une erreur est survenue");
@@ -76,14 +80,14 @@ function AuthPage() {
 
   async function handleGoogle() {
     const result = await lovable.auth.signInWithOAuth("google", {
-      redirect_uri: window.location.origin,
+      redirect_uri: new URL(next, window.location.origin).href,
     });
     if (result.error) {
       toast.error("La connexion Google a échoué");
       return;
     }
     if (result.redirected) return;
-    navigate({ to: "/app", replace: true });
+    returnToApp();
   }
 
   return (

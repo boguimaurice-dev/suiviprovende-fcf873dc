@@ -23,3 +23,5 @@
 - [x] Dialogue avec l'app (questions + écritures proposées à valider)
 - [x] Menu mobile dépliant : bouton « ☰ Menu » + volet latéral (remplace le bandeau d'onglets)
 - [x] PC : bas du menu accessible (Scanner, Dialoguer, langue) — hauteur verrouillée à l'écran
+
+- [ ] Intégrations agents : OAuth privé, analyses MCP, outils navigateur et vérifications

@@ -15,13 +15,16 @@ import { Route as AnalyseRouteImport } from './routes/analyse'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ConfidentialiteRouteImport } from './routes/confidentialite'
 import { Route as DemoRouteImport } from './routes/demo'
+import { Route as McpRouteImport } from './routes/mcp'
 import { Route as MembreRouteImport } from './routes/membre'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as Char91DotwellKnownChar93OauthProtectedResourceRouteImport } from './routes/[.well-known]/oauth-protected-resource'
 import { Route as AuthenticatedAppRouteImport } from './routes/_authenticated/app'
 import { Route as AuthenticatedMembresRouteImport } from './routes/_authenticated/membres'
 import { Route as AuthenticatedSuperadminRouteImport } from './routes/_authenticated/superadmin'
 import { Route as CommandeTokenRouteImport } from './routes/commande.$token'
 import { Route as PaiementRetourRouteImport } from './routes/paiement.retour'
+import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as ApiPublicPaystackWebhookRouteImport } from './routes/api/public/paystack-webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -53,6 +56,11 @@ const DemoRoute = DemoRouteImport.update({
   path: '/demo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const McpRoute = McpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MembreRoute = MembreRouteImport.update({
   id: '/membre',
   path: '/membre',
@@ -63,6 +71,12 @@ const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   path: '/sitemap.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Char91DotwellKnownChar93OauthProtectedResourceRoute =
+  Char91DotwellKnownChar93OauthProtectedResourceRouteImport.update({
+    id: '/.well-known/oauth-protected-resource',
+    path: '/.well-known/oauth-protected-resource',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const AuthenticatedAppRoute = AuthenticatedAppRouteImport.update({
   id: '/app',
   path: '/app',
@@ -88,6 +102,11 @@ const PaiementRetourRoute = PaiementRetourRouteImport.update({
   path: '/paiement/retour',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
+  id: '/.lovable/oauth/consent',
+  path: '/.lovable/oauth/consent',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPaystackWebhookRoute =
   ApiPublicPaystackWebhookRouteImport.update({
     id: '/api/public/paystack-webhook',
@@ -101,13 +120,16 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/demo': typeof DemoRoute
+  '/mcp': typeof McpRoute
   '/membre': typeof MembreRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app': typeof AuthenticatedAppRoute
   '/membres': typeof AuthenticatedMembresRoute
   '/superadmin': typeof AuthenticatedSuperadminRoute
   '/commande/$token': typeof CommandeTokenRoute
   '/paiement/retour': typeof PaiementRetourRoute
+  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -116,13 +138,16 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/demo': typeof DemoRoute
+  '/mcp': typeof McpRoute
   '/membre': typeof MembreRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/app': typeof AuthenticatedAppRoute
   '/membres': typeof AuthenticatedMembresRoute
   '/superadmin': typeof AuthenticatedSuperadminRoute
   '/commande/$token': typeof CommandeTokenRoute
   '/paiement/retour': typeof PaiementRetourRoute
+  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
 }
 export interface FileRoutesById {
@@ -133,13 +158,16 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/confidentialite': typeof ConfidentialiteRoute
   '/demo': typeof DemoRoute
+  '/mcp': typeof McpRoute
   '/membre': typeof MembreRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/.well-known/oauth-protected-resource': typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   '/_authenticated/app': typeof AuthenticatedAppRoute
   '/_authenticated/membres': typeof AuthenticatedMembresRoute
   '/_authenticated/superadmin': typeof AuthenticatedSuperadminRoute
   '/commande/$token': typeof CommandeTokenRoute
   '/paiement/retour': typeof PaiementRetourRoute
+  '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/api/public/paystack-webhook': typeof ApiPublicPaystackWebhookRoute
 }
 export interface FileRouteTypes {
@@ -150,13 +178,16 @@ export interface FileRouteTypes {
     | '/auth'
     | '/confidentialite'
     | '/demo'
+    | '/mcp'
     | '/membre'
     | '/sitemap.xml'
+    | '/.well-known/oauth-protected-resource'
     | '/app'
     | '/membres'
     | '/superadmin'
     | '/commande/$token'
     | '/paiement/retour'
+    | '/.lovable/oauth/consent'
     | '/api/public/paystack-webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,13 +196,16 @@ export interface FileRouteTypes {
     | '/auth'
     | '/confidentialite'
     | '/demo'
+    | '/mcp'
     | '/membre'
     | '/sitemap.xml'
+    | '/.well-known/oauth-protected-resource'
     | '/app'
     | '/membres'
     | '/superadmin'
     | '/commande/$token'
     | '/paiement/retour'
+    | '/.lovable/oauth/consent'
     | '/api/public/paystack-webhook'
   id:
     | '__root__'
@@ -181,13 +215,16 @@ export interface FileRouteTypes {
     | '/auth'
     | '/confidentialite'
     | '/demo'
+    | '/mcp'
     | '/membre'
     | '/sitemap.xml'
+    | '/.well-known/oauth-protected-resource'
     | '/_authenticated/app'
     | '/_authenticated/membres'
     | '/_authenticated/superadmin'
     | '/commande/$token'
     | '/paiement/retour'
+    | '/.lovable/oauth/consent'
     | '/api/public/paystack-webhook'
   fileRoutesById: FileRoutesById
 }
@@ -198,10 +235,13 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ConfidentialiteRoute: typeof ConfidentialiteRoute
   DemoRoute: typeof DemoRoute
+  McpRoute: typeof McpRoute
   MembreRoute: typeof MembreRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   CommandeTokenRoute: typeof CommandeTokenRoute
   PaiementRetourRoute: typeof PaiementRetourRoute
+  DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
   ApiPublicPaystackWebhookRoute: typeof ApiPublicPaystackWebhookRoute
 }
 
@@ -249,6 +289,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DemoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/mcp': {
+      id: '/mcp'
+      path: '/mcp'
+      fullPath: '/mcp'
+      preLoaderRoute: typeof McpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/membre': {
       id: '/membre'
       path: '/membre'
@@ -261,6 +308,13 @@ declare module '@tanstack/react-router' {
       path: '/sitemap.xml'
       fullPath: '/sitemap.xml'
       preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/.well-known/oauth-protected-resource': {
+      id: '/.well-known/oauth-protected-resource'
+      path: '/.well-known/oauth-protected-resource'
+      fullPath: '/.well-known/oauth-protected-resource'
+      preLoaderRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/app': {
@@ -298,6 +352,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PaiementRetourRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/.lovable/oauth/consent': {
+      id: '/.lovable/oauth/consent'
+      path: '/.lovable/oauth/consent'
+      fullPath: '/.lovable/oauth/consent'
+      preLoaderRoute: typeof DotlovableOauthConsentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/paystack-webhook': {
       id: '/api/public/paystack-webhook'
       path: '/api/public/paystack-webhook'
@@ -330,10 +391,14 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ConfidentialiteRoute: ConfidentialiteRoute,
   DemoRoute: DemoRoute,
+  McpRoute: McpRoute,
   MembreRoute: MembreRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
+  Char91DotwellKnownChar93OauthProtectedResourceRoute:
+    Char91DotwellKnownChar93OauthProtectedResourceRoute,
   CommandeTokenRoute: CommandeTokenRoute,
   PaiementRetourRoute: PaiementRetourRoute,
+  DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
   ApiPublicPaystackWebhookRoute: ApiPublicPaystackWebhookRoute,
 }
 export const routeTree = rootRouteImport
