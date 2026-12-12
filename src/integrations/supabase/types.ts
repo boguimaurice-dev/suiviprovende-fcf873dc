@@ -17,19 +17,20 @@ export type Database = {
       app_data: {
         Row: {
           created_at: string
-          data: Json
+          data: NonNullable<Json>
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
-          data?: Json
+          data?: NonNullable<Json>
           updated_at?: string
           user_id?: string
         }
@@ -45,6 +46,7 @@ export type Database = {
           owner_id: string
           revoked_at: string | null
         }
+        ComputedFields: never
         Insert: {
           code_hash: string
           created_at?: string
@@ -75,9 +77,10 @@ export type Database = {
           kind: string
           member_label: string
           owner_id: string
-          payload: Json
+          payload: NonNullable<Json>
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code_id: string
           created_at?: string
@@ -87,7 +90,7 @@ export type Database = {
           kind: string
           member_label: string
           owner_id: string
-          payload?: Json
+          payload?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -99,7 +102,7 @@ export type Database = {
           kind?: string
           member_label?: string
           owner_id?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: [
@@ -120,11 +123,12 @@ export type Database = {
           order_id: string
           owner_id: string
           responded_at: string | null
-          snapshot: Json
+          snapshot: NonNullable<Json>
           status: string
           supplier_note: string | null
           token_hash: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at?: string
@@ -132,7 +136,7 @@ export type Database = {
           order_id: string
           owner_id: string
           responded_at?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           status?: string
           supplier_note?: string | null
           token_hash: string
@@ -144,7 +148,7 @@ export type Database = {
           order_id?: string
           owner_id?: string
           responded_at?: string | null
-          snapshot?: Json
+          snapshot?: NonNullable<Json>
           status?: string
           supplier_note?: string | null
           token_hash?: string
@@ -159,6 +163,7 @@ export type Database = {
           reference: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           created_at?: string
@@ -183,6 +188,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company_name?: string | null
           created_at?: string
@@ -210,6 +216,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           note?: string | null
@@ -243,6 +250,7 @@ export type Database = {
           suggestions: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -272,6 +280,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -298,7 +307,7 @@ export type Database = {
         }
         Returns: boolean
       }
-      import_member_entries: { Args: never; Returns: Json }
+      import_member_entries: { Args: Record<PropertyKey, never>; Returns: Json }
     }
     Enums: {
       app_role: "admin" | "user"
