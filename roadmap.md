@@ -25,3 +25,4 @@
 - [x] PC : bas du menu accessible (Scanner, Dialoguer, langue) — hauteur verrouillée à l'écran
 
 - [x] Intégrations agents : OAuth privé, analyses MCP, outils navigateur et vérifications (republication nécessaire)
+- [x] Agent (MCP) : écriture des productions, entrées/sorties de stock et commandes en brouillon (republication nécessaire)
