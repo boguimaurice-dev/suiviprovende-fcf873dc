@@ -36,6 +36,18 @@ export function computeNewPaidUntil(
 }
 
 /**
+ * Suspension : l'abonnement payé s'arrête maintenant. Renvoie null s'il n'y a
+ * rien à suspendre (jamais payé ou déjà expiré).
+ */
+export function computeSuspendedPaidUntil(
+  existing: string | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  if (!existing || !(new Date(existing).getTime() > now.getTime())) return null;
+  return now.toISOString();
+}
+
+/**
  * Clé d'idempotence d'un crédit : même utilisateur, mêmes mois, même promo,
  * même acteur et même minute ⇒ une seule écriture. Protège le double-clic et
  * le rejeu réseau sans exiger un identifiant du client.

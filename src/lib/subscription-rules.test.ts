@@ -3,6 +3,7 @@ import {
   SEUIL_VALIDATION_MOIS,
   canApprove,
   computeNewPaidUntil,
+  computeSuspendedPaidUntil,
   creditIdempotencyKey,
   requiresSecondAdmin,
 } from "./subscription-rules";
@@ -78,5 +79,16 @@ describe("clé d'idempotence", () => {
     expect(creditIdempotencyKey({ userId: "u1", months: 2, promo: false, actorId: "a1" }, NOW)).not.toBe(base);
     expect(creditIdempotencyKey({ userId: "u1", months: 1, promo: true, actorId: "a1" }, NOW)).not.toBe(base);
     expect(creditIdempotencyKey({ userId: "u1", months: 1, promo: false, actorId: "a2" }, NOW)).not.toBe(base);
+  });
+});
+
+describe("suspension d'un abonnement", () => {
+  it("un abonnement actif s'arrête immédiatement", () => {
+    expect(computeSuspendedPaidUntil("2027-03-01T00:00:00.000Z", NOW)).toBe(NOW.toISOString());
+  });
+
+  it("rien à suspendre sans abonnement payé en cours", () => {
+    expect(computeSuspendedPaidUntil(null, NOW)).toBeNull();
+    expect(computeSuspendedPaidUntil("2026-11-01T00:00:00.000Z", NOW)).toBeNull();
   });
 });

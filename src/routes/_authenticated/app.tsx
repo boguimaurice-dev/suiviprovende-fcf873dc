@@ -14,6 +14,7 @@ import { AccessBanner, BlockedScreen, SurveyDialog } from "@/components/Subscrip
 import { PdaPanel } from "@/components/PdaPanel";
 import { useWebMCP } from "use-webmcp-tool";
 import { runWebMCPTool } from "@/lib/webmcp-telemetry";
+import { saveOwnAppData } from "@/lib/app-data-save";
 
 
 export const Route = createFileRoute("/_authenticated/app")({
@@ -67,6 +68,9 @@ function AppPage() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hadDataRef = useRef(false);
   const frameReadyRef = useRef(false);
+  // Version (updated_at) des données affichées, et file des enregistrements pour les traiter un par un.
+  const versionRef = useRef<string | null>(null);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const [profileName, setProfileName] = useState<string>("");
   const [status, setStatus] = useState<"loading" | "ready">("loading");
   const [pdaOpen, setPdaOpen] = useState(false);
@@ -141,6 +145,17 @@ function AppPage() {
     [postToFrame],
   );
 
+  // Remplace les données de l'écran par la version du compte, sans rien enregistrer.
+  const applyRemote = useCallback(
+    (data: AppData | null, version: string | null) => {
+      versionRef.current = version;
+      hadDataRef.current = !!data && !isEmptyPayload(data);
+      dbRef.current = data;
+      postToFrame({ type: "provende:init", data });
+    },
+    [postToFrame],
+  );
+
   useEffect(() => {
     async function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frameRef.current?.contentWindow) return;
@@ -169,9 +184,10 @@ function AppPage() {
         if (importResult?.count) toast.success(`${importResult.count} saisie(s) de membres intégrée(s)`);
         const { data: row } = await supabase
           .from("app_data")
-          .select("data")
+          .select("data, updated_at")
           .eq("user_id", user.id)
           .maybeSingle();
+        versionRef.current = row?.updated_at ?? null;
         const stored = (row?.data ?? null) as AppData | null;
         const hasStored = stored && Object.keys(stored).length > 0;
         if (hasStored) {
@@ -190,19 +206,49 @@ function AppPage() {
           );
           return;
         }
-        const { error } = await supabase
-          .from("app_data")
-          .upsert({ user_id: user.id, data: msg.data as never }, { onConflict: "user_id" });
-        if (error) {
-          toast.error(
-            /row-level security|policy/i.test(error.message)
-              ? "Accès suspendu : réglez votre abonnement pour enregistrer de nouvelles données."
-              : "Enregistrement impossible pour le moment",
-          );
-          return;
-        }
-        hadDataRef.current = !isEmptyPayload(msg.data);
-        dbRef.current = msg.data;
+        const data = msg.data;
+        const persist = async () => {
+          if (isReset) {
+            // Remise à zéro voulue et confirmée : elle remplace tout, quelle que soit la version.
+            const { data: saved, error } = await supabase
+              .from("app_data")
+              .upsert({ user_id: user.id, data: data as never }, { onConflict: "user_id" })
+              .select("updated_at")
+              .maybeSingle();
+            if (error || !saved) {
+              toast.error(
+                !error || /row-level security|policy/i.test(error.message)
+                  ? "Accès suspendu : réglez votre abonnement pour enregistrer de nouvelles données."
+                  : "Enregistrement impossible pour le moment",
+              );
+              return;
+            }
+            versionRef.current = saved.updated_at;
+          } else {
+            const outcome = await saveOwnAppData(user.id, data, versionRef.current);
+            if (outcome.kind === "conflict") {
+              applyRemote(outcome.data, outcome.version);
+              toast.error(
+                "Vos données ont été modifiées ailleurs (votre agent ou un autre appareil). L’écran a été mis à jour et rien n’a été effacé : refaites votre dernière saisie.",
+                { duration: 12000 },
+              );
+              return;
+            }
+            if (outcome.kind !== "saved") {
+              toast.error(
+                outcome.kind === "refused"
+                  ? "Accès suspendu : réglez votre abonnement pour enregistrer de nouvelles données."
+                  : "Enregistrement impossible pour le moment",
+              );
+              return;
+            }
+            versionRef.current = outcome.version;
+          }
+          hadDataRef.current = !isEmptyPayload(data);
+          dbRef.current = data;
+        };
+        saveChainRef.current = saveChainRef.current.then(persist, persist);
+        await saveChainRef.current;
       }
       if (msg?.type === "provende:scan" && msg.file) {
         try {
@@ -268,6 +314,21 @@ function AppPage() {
         }
       }
     }
+    // Au retour sur l'onglet : si le compte a changé ailleurs (agent, autre appareil), on recharge l'écran.
+    function refreshIfChanged() {
+      if (document.visibilityState !== "visible" || !frameReadyRef.current) return;
+      const check = async () => {
+        const { data: head } = await supabase.from("app_data").select("updated_at").eq("user_id", user.id).maybeSingle();
+        if (!head || head.updated_at === versionRef.current) return;
+        const { data: row } = await supabase.from("app_data").select("data, updated_at").eq("user_id", user.id).maybeSingle();
+        if (!row || row.updated_at === versionRef.current) return;
+        applyRemote((row.data ?? null) as AppData | null, row.updated_at);
+        toast.success("Données mises à jour avec les dernières saisies de votre compte.");
+      };
+      saveChainRef.current = saveChainRef.current.then(check, check);
+    }
+    document.addEventListener("visibilitychange", refreshIfChanged);
+    window.addEventListener("focus", refreshIfChanged);
     async function pushResponses() {
       if (!frameReadyRef.current) return;
       try {
@@ -281,9 +342,11 @@ function AppPage() {
     return () => {
       clearTimeout(first);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfChanged);
+      window.removeEventListener("focus", refreshIfChanged);
       window.removeEventListener("message", onMessage);
     };
-  }, [user.id, sendToFrame, postToFrame, scan, chat, tts, makeLink, listResponses]);
+  }, [user.id, sendToFrame, postToFrame, applyRemote, scan, chat, tts, makeLink, listResponses]);
   useEffect(() => { profileNameRef.current = profileName; }, [profileName]);
 
 

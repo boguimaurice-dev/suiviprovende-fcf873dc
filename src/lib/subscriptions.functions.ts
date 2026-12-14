@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { PROMO_MONTHS, promoRemaining } from "./subscription";
-import { canApprove, computeNewPaidUntil, creditIdempotencyKey, requiresSecondAdmin } from "./subscription-rules";
+import { canApprove, computeNewPaidUntil, computeSuspendedPaidUntil, creditIdempotencyKey, requiresSecondAdmin } from "./subscription-rules";
 import { writeAudit } from "./audit.server";
 import { enforceRateLimit } from "./rate-limit.server";
 
@@ -265,6 +265,47 @@ export const adminRecordPayment = createServerFn({ method: "POST" })
       duplicate: result.duplicate,
       exception: exceptionNote || null,
     };
+  });
+
+/** Suspension immédiate d'un abonnement payé (remboursement, paiement frauduleux). */
+export const adminSuspendSubscription = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { userId: string }) => {
+    if (typeof input?.userId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.userId)) throw new Error("Compte invalide");
+    return { userId: input.userId };
+  })
+  .handler(async ({ data, context }) => {
+    const ctx = context as Ctx;
+    await assertAdmin(ctx);
+    const admin = await getAdmin();
+    const actorId = ctx.userId;
+    await enforceRateLimit(admin, `admin:credit:${actorId}`, 5, 60);
+
+    const { data: existing } = await admin
+      .from("subscriptions")
+      .select("paid_until")
+      .eq("user_id", data.userId)
+      .maybeSingle();
+    const before = (existing?.paid_until as string | null | undefined) ?? null;
+    const paidUntil = computeSuspendedPaidUntil(before, new Date());
+    if (!paidUntil) throw new Error("Cet abonnement n'est pas actif : rien à suspendre");
+
+    const { data: updated, error } = await admin
+      .from("subscriptions")
+      .update({ paid_until: paidUntil })
+      .eq("user_id", data.userId)
+      .select("user_id");
+    if (error || !updated?.length) throw new Error("Suspension impossible");
+
+    await writeAudit(admin, {
+      acteurId: actorId,
+      acteurEmail: (ctx.claims?.email as string | undefined) ?? null,
+      action: "subscription.suspend",
+      cible: data.userId,
+      avant: { paid_until: before },
+      apres: { paid_until: paidUntil },
+    });
+    return { ok: true, pending: false, paidUntil };
   });
 
 /** Validation par un autre administrateur : la seule voie d'exécution d'une demande. */

@@ -11,6 +11,7 @@ import {
 import {
   adminListSubscriptions,
   adminRecordPayment,
+  adminSuspendSubscription,
   approveAdminRequest,
   listAuditLog,
   rejectAdminRequest,
@@ -84,6 +85,7 @@ function SuperadminPage() {
   });
   const fetchSubs = useServerFn(adminListSubscriptions);
   const recordPayment = useServerFn(adminRecordPayment);
+  const suspendSubscription = useServerFn(adminSuspendSubscription);
   const approveRequest = useServerFn(approveAdminRequest);
   const rejectRequest = useServerFn(rejectAdminRequest);
   const fetchAudit = useServerFn(listAuditLog);
@@ -113,7 +115,10 @@ function SuperadminPage() {
         : `Valider le paiement de ${account.email} pour ${months} mois${promo ? " (offre promo)" : ""} ?`;
     if (!window.confirm(msg)) return;
     try {
-      const res = await recordPayment({ data: { userId: account.id, months, promo } });
+      const res =
+        months === 0
+          ? await suspendSubscription({ data: { userId: account.id } })
+          : await recordPayment({ data: { userId: account.id, months, promo } });
       if ((res as { pending?: boolean })?.pending) {
         toast.success("Demande enregistrée : un autre administrateur doit la valider.");
       } else {
