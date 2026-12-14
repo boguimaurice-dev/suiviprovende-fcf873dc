@@ -88,7 +88,7 @@ export function applyStockAdjustment(doc: Doc, input: AdjustInput, today: string
   const { list, index, material } = findMaterial(doc, input.materialId);
   const before = Number(material['stock']) || 0;
   const after = round(before + input.deltaKg);
-  if (after < 0) throw new RuleError(`Sortie refusée : le stock de ${String(material['name'] ?? input.materialId)} est de ${before} kg, il deviendrait négatif.`);
+  if (input.deltaKg < 0 && after < 0) throw new RuleError(`Sortie refusée : le stock de ${String(material['name'] ?? input.materialId)} est de ${before} kg, il deviendrait négatif.`);
   const materials = list.map((m, i) => (i === index ? { ...m, stock: after } : m));
   const movement = { id, date: today, materialId: input.materialId, type: input.deltaKg > 0 ? 'in' : 'out', qty: Math.abs(input.deltaKg), before, after, note: agentNote(reason) };
   return {

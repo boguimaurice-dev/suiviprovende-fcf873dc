@@ -48,3 +48,14 @@ it('stock : une sortie diminue le stock ; motif obligatoire ; jamais de stock n�
   expect(() => applyStockAdjustment(doc(), { materialId: 'faci', deltaKg: -10, reason: ' ' }, '2026-12-13', 'm1')).toThrow(/motif/);
   expect(() => applyStockAdjustment(doc(), { materialId: 'faci', deltaKg: 0, reason: 'Casse' }, '2026-12-13', 'm1')).toThrow(RuleError);
 });
+it('stock : une sortie de 201 kg sur 200 kg est refusée sans modifier les données', () => {
+  const original = doc();
+  expect(() => applyStockAdjustment(original, { materialId: 'faci', deltaKg: -201, reason: 'Casse' }, '2026-12-14', 'm2')).toThrow(/négatif/);
+  expect(original).toEqual(doc());
+});
+it('stock : une entrée positive est acceptée même si le stock initial est négatif', () => {
+  const original = doc();
+  (original['materials'] as Array<{ stock: number }>)[1]!.stock = -50;
+  const { result } = applyStockAdjustment(original, { materialId: 'faci', deltaKg: 10, reason: 'Réception' }, '2026-12-14', 'm3');
+  expect(result).toMatchObject({ stockBeforeKg: -50, stockAfterKg: -40, type: 'in' });
+});
